@@ -13,10 +13,12 @@ function AnalysisLoading({ duration }) {
   const [progress, setProgress] = useState(0)
 
   useEffect(() => {
+    // The AI can take longer than expected, so the bar slows down near the
+    // end and waits at 95% until the report is ready.
     const stepSize = 100 / (duration / TICK)
 
     const timer = setInterval(() => {
-      setProgress(current => Math.min(current + stepSize, 100))
+      setProgress(current => Math.min(current + stepSize * (current > 80 ? 0.25 : 1), 95))
     }, TICK)
 
     return () => clearInterval(timer)

@@ -1,32 +1,41 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Button from '../ui/Button'
 import TextInput from '../ui/TextInput'
 import PasswordInput from '../ui/PasswordInput'
+import FormError from '../ui/FormError'
 import AuthDivider from './AuthDivider'
 import SocialLoginButton from './SocialLoginButton'
 import { validateSignup } from '../../utils/validators'
+import { signup } from '../../utils/accountStore'
 
 const emptyForm = { name: '', email: '', password: '', confirmPassword: '' }
 
 function SignupForm() {
+  const navigate = useNavigate()
   const [values, setValues] = useState(emptyForm)
   const [errors, setErrors] = useState({})
-  const [success, setSuccess] = useState(false)
+  const [serverError, setServerError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   function handleChange(event) {
     setValues({ ...values, [event.target.name]: event.target.value })
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     const newErrors = validateSignup(values)
     setErrors(newErrors)
+    if (Object.keys(newErrors).length > 0) return
 
-    if (Object.keys(newErrors).length === 0) {
-      setSuccess(true)
-      setValues(emptyForm)
-    } else {
-      setSuccess(false)
+    setLoading(true)
+    setServerError('')
+    try {
+      await signup(values.name, values.email, values.password)
+      navigate('/dashboard', { replace: true })
+    } catch (error) {
+      setServerError(error.message)
+      setLoading(false)
     }
   }
 
@@ -69,14 +78,10 @@ function SignupForm() {
         error={errors.confirmPassword}
       />
 
-      {success && (
-        <p className="rounded-lg bg-peach p-3 text-sm font-medium" role="status">
-          Account created! (demo only, nothing is saved yet)
-        </p>
-      )}
+      <FormError message={serverError} />
 
-      <Button type="submit" className="w-full">
-        Create account
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? 'Creating account…' : 'Create account'}
       </Button>
 
       <AuthDivider />

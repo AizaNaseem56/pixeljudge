@@ -1,11 +1,9 @@
-import { useState } from 'react'
 import WelcomeBanner from '../components/dashboard/WelcomeBanner'
 import StatCard from '../components/dashboard/StatCard'
 import QuickActionCard from '../components/dashboard/QuickActionCard'
 import RecentReports from '../components/dashboard/RecentReports'
-import { sampleReports } from '../data/sampleReports'
-
-const PLAN_LIMIT = 3
+import { useReportHistory } from '../hooks/useReportHistory'
+import { useAccount } from '../hooks/useAccount'
 
 const quickActions = [
   { icon: '📤', title: 'Upload a screenshot', text: 'Start a new design review.', to: '/analyze' },
@@ -14,16 +12,21 @@ const quickActions = [
 ]
 
 function Dashboard() {
-  const [showReports, setShowReports] = useState(true)
+  const { items: reports } = useReportHistory()
+  const { plan, usage } = useAccount()
 
-  const reports = showReports ? sampleReports : []
-  const used = reports.length
+  const used = usage.used
   const totalScore = reports.reduce((sum, report) => sum + report.score, 0)
-  const averageScore = used === 0 ? '–' : Math.round(totalScore / used)
+  const averageScore = reports.length === 0 ? '–' : Math.round(totalScore / reports.length)
+  const unlimited = usage.limit === null
 
   const stats = [
-    { label: 'Analyses used', value: `${used} / ${PLAN_LIMIT}`, progress: (used / PLAN_LIMIT) * 100 },
-    { label: 'Remaining this month', value: PLAN_LIMIT - used },
+    {
+      label: `Analyses used · ${plan.name} plan`,
+      value: unlimited ? used : `${used} / ${usage.limit}`,
+      progress: unlimited ? undefined : (used / usage.limit) * 100,
+    },
+    { label: 'Remaining this month', value: unlimited ? 'Unlimited' : Math.max(usage.limit - used, 0) },
     { label: 'Average score', value: averageScore },
   ]
 
@@ -48,12 +51,6 @@ function Dashboard() {
 
       <RecentReports reports={reports} />
 
-      <button
-        onClick={() => setShowReports(!showReports)}
-        className="text-sm text-brown/70 underline"
-      >
-        Demo: {showReports ? 'show new-user view' : 'show sample reports'}
-      </button>
     </div>
   )
 }

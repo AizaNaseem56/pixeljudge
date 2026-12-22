@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import UploadDropzone from '../components/upload/UploadDropzone'
 import ImagePreview from '../components/upload/ImagePreview'
@@ -10,12 +10,16 @@ import AnalysisLoading from '../components/upload/AnalysisLoading'
 import FormError from '../components/ui/FormError'
 import { sampleWebsites } from '../data/sampleWebsites'
 import { focusAreas } from '../data/focusAreas'
-import { validateScreenshot } from '../utils/fileHelpers'
-
-const ANALYSIS_DURATION = 3000
+import { makeThumbnail, readFileAsDataUrl, validateScreenshot } from '../utils/fileHelpers'
+import UsageLimitNotice from '../components/pricing/UsageLimitNotice'
+import { useAccount } from '../hooks/useAccount'
+import { refreshAccount } from '../utils/accountStore'
+import { reportDetails } from '../data/reportDetails'
+import { api } from '../api/client'
 
 function Analyze() {
   const navigate = useNavigate()
+  const { usage } = useAccount()
 
   const [screenshot, setScreenshot] = useState(null)
   const [dimensions, setDimensions] = useState(null)
@@ -26,14 +30,43 @@ function Analyze() {
     depth: 'quick',
   })
 
-   useEffect(() => {
-    if (!analyzing) return
-
-    const reportId = screenshot?.sampleId ?? 'demo-1'
-    const timer = setTimeout(() => navigate(`/reports/${reportId}`), ANALYSIS_DURATION)
-
-    return () => clearTimeout(timer)
-  }, [analyzing, navigate, screenshot])
+  // Sends the screenshot to the server. The server asks the AI, saves the
+  // report in MongoDB and sends it back. Samples use their built-in report.
+  async function startAnalysis() {
+    setAnalyzing(true)
+    setError('')
+    try {
+      let reportId
+      if (screenshot.sampleId) {
+        const sample = reportDetails[screenshot.sampleId]
+        await api('/reports/sample', {
+          method: 'POST',
+          body: {
+            sampleId: screenshot.sampleId,
+            site: screenshot.name,
+            url: screenshot.url,
+            scores: sample.scores,
+            issues: sample.issues,
+          },
+        })
+        reportId = screenshot.sampleId
+      } else {
+        const image = await readFileAsDataUrl(screenshot.file)
+        const thumbnail = await makeThumbnail(image)
+        const { report } = await api('/ai/analyze', {
+          method: 'POST',
+          body: { image, thumbnail, fileName: screenshot.name },
+        })
+        reportId = report.id
+      }
+      await refreshAccount()
+      navigate(`/reports/${reportId}`)
+    } catch (requestError) {
+      setError(requestError.message)
+      setAnalyzing(false)
+      if (requestError.code === 'LIMIT') refreshAccount()
+    }
+  }
 
   function releaseCurrentImage() {
     if (screenshot?.isUpload) {
@@ -55,6 +88,7 @@ function Analyze() {
       name: file.name,
       size: file.size,
       src: URL.createObjectURL(file),
+      file,
       isUpload: true,
     })
   }
@@ -62,7 +96,7 @@ function Analyze() {
   function handleSampleSelected(sample) {
     setError('')
     releaseCurrentImage()
-    setScreenshot({ name: sample.name, src: sample.image, sampleId: sample.id })
+    setScreenshot({ name: sample.name, src: sample.image, sampleId: sample.id, url: sample.url })
   }
 
   function handleRemove() {
@@ -72,7 +106,9 @@ function Analyze() {
   }
 
   let hint = ''
-  if (!screenshot) {
+  if (usage.atLimit) {
+    hint = 'You have used all analyses on your plan this month.'
+  } else if (!screenshot) {
     hint = 'Choose a screenshot or a sample first.'
   } else if (options.focus.length === 0) {
     hint = 'Select at least one thing to check.'
@@ -118,16 +154,17 @@ function Analyze() {
         </div>
 
         <div className="space-y-4">
+          {usage.atLimit && <UsageLimitNotice limit={usage.limit} />}
           <AnalysisOptions options={options} onChange={setOptions} />
           <AnalyzeButton
             disabled={!canAnalyze}
             hint={hint}
-            onClick={() => setAnalyzing(true)}
+            onClick={startAnalysis}
           />
         </div>
       </div>
 
-      {analyzing && <AnalysisLoading duration={ANALYSIS_DURATION} />}
+      {analyzing && <AnalysisLoading duration={screenshot?.sampleId ? 2000 : 15000} />}
     </div>
   )
 }

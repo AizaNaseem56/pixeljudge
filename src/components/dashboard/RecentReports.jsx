@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import Card from '../ui/Card'
 import EmptyState from '../ui/EmptyState'
+import { formatDate } from '../../utils/historyStore'
 
 function RecentReports({ reports }) {
   return (
@@ -27,8 +28,13 @@ function RecentReports({ reports }) {
           {reports.slice(0, 3).map(report => (
             <li key={report.id} className="flex items-center justify-between py-3">
               <div>
-                <p className="font-medium">{report.site}</p>
-                <p className="text-sm text-brown/70">{report.date}</p>
+                <Link
+                  to={report.hasFullReport ? `/reports/${report.reportId}` : '/history'}
+                  className="font-medium hover:text-plum hover:underline"
+                >
+                  {report.site}
+                </Link>
+                <p className="text-sm text-brown/70">{formatDate(report.date)}</p>
               </div>
               <span
                 className={`rounded-full px-3 py-1 text-sm font-semibold ${

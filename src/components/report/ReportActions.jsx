@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Button from '../ui/Button'
 
-function ReportActions({ reportId }) {
+function ReportActions({ reportId, image }) {
   const [copied, setCopied] = useState(false)
 
   async function handleShare() {
@@ -18,7 +18,10 @@ function ReportActions({ reportId }) {
       <Button variant="outline" onClick={() => window.print()}>
         Export PDF
       </Button>
-      <Button to={`/reports/${reportId}/redesign`} variant="dark">
+      <Button to={`/reports/${reportId}/fix`} state={image ? { image } : undefined} variant="secondary">
+        Fix step by step
+      </Button>
+      <Button to={`/reports/${reportId}/redesign`} state={image ? { image } : undefined} variant="dark">
         View redesign
       </Button>
     </div>
